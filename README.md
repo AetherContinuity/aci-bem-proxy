@@ -72,3 +72,9 @@ Testit: `node test/test.mjs` (FinBIF mockattu).
 - [TN-015 — Biodiversity Endurance Monitor](https://aethercontinuity.org/supplements/tn-015-biodiversity-endurance-monitor.html)
 - [FinBIF API](https://api.laji.fi)
 - [ACI](https://aethercontinuity.org)
+
+## Käyttökäytäntö (15.12.2026, 0.2.0-kaytanto)
+
+ACI-Geno `tieto/PROXYKAYTANTO.md`: selaimen Origin rajattu ACI:n sivuihin (pyynnöt ilman Originia sallitaan), IP-raja
+30 / 60 s (`READ_LIMIT`), vain GET, `/health` (versio, rajoitin, onko token asetettu). FinBIF-datareittien onnistuneet
+vastaukset välimuistiin 6 h (`[cache] enabled`). Testit: `npm test`.

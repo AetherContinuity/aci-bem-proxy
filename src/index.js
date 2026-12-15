@@ -451,18 +451,58 @@ async function handleDebug(url, token) {
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
+// ── Käyttökäytäntö (ACI-Geno tieto/PROXYKAYTANTO.md), 15.12.2026 ──
+// Origin rajattu (ilman Originia: työtila, Actions sallitaan), IP-raja READ_LIMIT 30 / 60 s, vain GET, /health,
+// FinBIF-datareittien onnistuneet vastaukset välimuistiin 6 h (wrangler [cache]), jotta sivun lataus ei kuluta
+// FinBIF-tokenia joka kerta.
+const ALLOWED_ORIGINS_DEFAULT = "https://aethercontinuity.org,https://www.aethercontinuity.org,https://aethercontinuity.github.io";
+const VALIMUISTI_S = 21600;
+const VERSIO = "0.2.0-kaytanto";
+
+export function corsFor(request, env) {
+  const h = { "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", Vary: "Origin" };
+  const origin = request.headers.get("Origin");
+  if (!origin) return h;
+  const sallitut = (env.ALLOWED_ORIGINS || ALLOWED_ORIGINS_DEFAULT).split(",").map((x) => x.trim()).filter(Boolean);
+  if (!sallitut.includes(origin)) return null;
+  h["Access-Control-Allow-Origin"] = origin;
+  return h;
+}
+
+function kayttoon(res, cors, path) {
+  const h = new Headers(res.headers);
+  h.delete("Access-Control-Allow-Origin");
+  for (const [k, v] of Object.entries(cors)) h.set(k, v);
+  if (res.status === 200 && path.startsWith("/finbif/") && path !== "/finbif/debug" && !h.has("Cache-Control"))
+    h.set("Cache-Control", `public, max-age=${VALIMUISTI_S}`);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
 export default {
   async fetch(request, env) {
+    const cors = corsFor(request, env);
+    if (cors === null) return new Response(JSON.stringify({ error: "origin not allowed" }), { status: 403, headers: { "Content-Type": "application/json", Vary: "Origin" } });
+    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+    const path = new URL(request.url).pathname.replace(/\/$/, "") || "/";
+    if (request.method !== "GET") return kayttoon(err("Method not allowed", 405), cors, path);
+    if (path === "/health")
+      return kayttoon(json({ name: "aci-bem-proxy", version: VERSIO, rajoitin: !!env.READ_LIMIT, valimuisti_s: VALIMUISTI_S, token: !!env.FINBIF_TOKEN }), cors, path);
+    if (env.READ_LIMIT) {
+      const { success } = await env.READ_LIMIT.limit({ key: request.headers.get("cf-connecting-ip") || "tuntematon" });
+      if (!success) {
+        const r = kayttoon(json({ error: "liikaa pyyntöjä", retry_after_s: 60 }, 429), cors, path);
+        r.headers.set("Retry-After", "60");
+        return r;
+      }
+    }
+    return kayttoon(await kasittele(request, env), cors, path);
+  },
+};
+
+async function kasittele(request, env) {
+  {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/$/, "") || "/";
-
-    // CORS preflight
-    if (request.method === "OPTIONS") {
-      return new Response(null, { headers: CORS });
-    }
-    if (request.method !== "GET") {
-      return err("Method not allowed", 405);
-    }
 
     // Token from secret (wrangler secret put FINBIF_TOKEN)
     const token = env.FINBIF_TOKEN;
@@ -500,6 +540,6 @@ export default {
     } catch (e) {
       return err(e.message);
     }
-  },
-};
+  }
+}
 // ── This block is a documentation comment only — see handleCopernicus below ──

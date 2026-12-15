@@ -1,0 +1,14 @@
+import worker from "../src/index.js";
+let ylavirta = 0;
+globalThis.fetch = async () => { ylavirta++; return new Response(JSON.stringify({ total: 1, results: [] }), { status: 200 }); };
+const env = { FINBIF_TOKEN: "x" };
+const req = (p, h = {}, m = "GET") => worker.fetch(new Request("https://p" + p, { method: m, headers: h }), env);
+const ok = (c, v) => { if (!c) throw new Error(v); };
+let r = await req("/status"); ok(r.status === 200 && r.headers.get("Access-Control-Allow-Origin") === null, "ilman Originia");
+const n = ylavirta; r = await req("/finbif/species", { Origin: "https://evil.example" }); ok(r.status === 403 && ylavirta === n, "vieras 403");
+r = await req("/status", { Origin: "https://aethercontinuity.org" }); ok(r.headers.get("Access-Control-Allow-Origin") === "https://aethercontinuity.org", "kaiku");
+r = await req("/status", {}, "POST"); ok(r.status === 405, "POST");
+const h = await (await req("/health")).json(); ok(h.version === "0.2.0-kaytanto" && h.token === true && h.rajoitin === false, "health");
+r = await worker.fetch(new Request("https://p/finbif/species"), { ...env, READ_LIMIT: { limit: async () => ({ success: false }) } }); ok(r.status === 429, "raja");
+r = await req("/status"); ok(r.headers.get("Cache-Control") === null, "status ei välimuistiin");
+console.log("kaytanto.test ok");
