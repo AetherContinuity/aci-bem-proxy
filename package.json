@@ -6,7 +6,8 @@
   "scripts": {
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
-    "tail": "wrangler tail"
+    "tail": "wrangler tail",
+    "test": "node test/test.mjs && node test/kaytanto.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^3.0.0"
